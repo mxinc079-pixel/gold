@@ -28,6 +28,10 @@ main{display:flex;flex-direction:column;gap:12px;padding:8px 12px 20px;max-width
 button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6px;padding:8px 14px;font-size:15px;margin-top:8px}
 .tabs{display:flex;gap:8px;margin-bottom:8px}
 .tabs button{margin:0;padding:6px 16px;border-radius:16px}
+.stb{padding:10px 14px 4px;font-size:13px;color:#aab1bc;line-height:1.7}
+.stb .k{font-weight:700;margin-right:6px}.stb .up{color:#26a69a}.stb .dn{color:#ef5350}.stb .rg{color:#f5c451}.stb .z{color:#ef5350}.stb .x{color:#42a5f5}
+#noteText{margin:4px 14px 12px;padding-top:8px;border-top:1px solid #222731;font-size:14px;line-height:1.7;color:#cfd3d8;white-space:pre-wrap}
+#noteText .nt{color:#7d8592;font-size:12px}
 .tug{margin:4px 0 10px}
 .tug .hd{font-size:20px;font-weight:700;margin-bottom:6px}
 .tug .row{display:flex;align-items:center;gap:8px;font-size:13px}
@@ -50,6 +54,7 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
   <div class="mbox"><div class="mh"><span id="rsub">…</span></div>
     <div class="road" id="road"></div>
     <div class="rinfo" id="rinfo">…</div></div>
+  <div class="mbox" id="noteBox"><div id="structBox" class="stb">…</div><div id="noteText"></div></div>
   <div class="mbox"><div class="mh">1d</div><canvas id="c1440"></canvas></div>
   <div class="mbox"><div class="mh">4h</div><canvas id="c240"></canvas></div>
   <div class="mbox"><div class="mh">15m</div><canvas id="c15"></canvas></div>
@@ -514,6 +519,30 @@ async function load() {
     if (p === prod) $('st').innerHTML = '<span class="err">× ' + (e.message || e) + '</span>';
   } finally { busy = false; if (again || p !== prod) { again = false; load(); } }
 }
+// 2026-11-30 用户：日线、4小时结构框（程序自己算，只要数字：↘️ 下跌、↗️ 上涨、↔️ 震荡；红 = 高点，蓝 = 低点）
+function structOf(b) {
+  if (!b || b.length < 20) return null;
+  const P = zlPoints(b).filter(p => !p.cur), H = P.filter(p => p.t === 'H').slice(-3).map(p => p.v), L = P.filter(p => p.t === 'L').slice(-3).map(p => p.v);
+  if (H.length < 2 || L.length < 2) return null;
+  const dec = a => a.every((v, i) => !i || v < a[i - 1]), inc = a => a.every((v, i) => !i || v > a[i - 1]);
+  return {H, L, kind: dec(H) && dec(L) ? 'dn' : inc(H) && inc(L) ? 'up' : 'rg', price: b[b.length - 1].close};
+}
+function structRow(b, name) {
+  const r = structOf(b), f = v => v.toFixed(digits);
+  if (!r) return '<div>' + name + ' …</div>';
+  const k = {dn: '↘\uFE0F', up: '↗\uFE0F', rg: '↔\uFE0F'}[r.kind], lh = r.H[r.H.length - 1], ll = r.L[r.L.length - 1];
+  return '<div><span class="k ' + r.kind + '">' + name + ' ' + k + '</span><span class="z">' + r.H.map(f).join(' › ') + '</span> · <span class="x">' + r.L.map(f).join(' › ') + '</span>'
+    + '<br><span class="z">▲ ' + f(Math.max(0, lh - r.price)) + '</span> · <span class="x">' + (r.price >= ll ? '▼ ' + f(r.price - ll) : '▼ −' + f(ll - r.price)) + '</span></div>';
+}
+// 每日解读：Claude 每天下午 14:50（洛杉矶）写进仓库里的 note.json（价格是券商 XAUUSDs 的，比这里的 PAXG 高约 10）
+let NOTE = null;
+async function noteTick() {
+  try { NOTE = await (await fetch('note.json?' + Date.now())).json(); } catch (e) { NOTE = null; }
+  const el = $('noteText'); if (!el) return;
+  const esc = t => String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
+  el.innerHTML = NOTE && NOTE.text ? '<span class="nt">' + esc(NOTE.symbol || '') + ' · ' + esc(NOTE.time || '') + '</span>\n' + esc(NOTE.text) : '';
+}
+noteTick(); setInterval(noteTick, 300000);
 function draw() {
   const P = PR(), d = DS[prod];
   digits = P.digits; STEP = P.step;
@@ -523,7 +552,7 @@ function draw() {
     $('px').innerHTML = d.m15[d.m15.length - 1].close.toFixed(digits) + '<small>' + P.unit + '</small>';
     $('st').textContent = d.src + ' · ' + d.t.toLocaleTimeString('zh-CN', {hour12: false});
   } else { $('px').textContent = '—'; $('st').textContent = '…'; }
-  drawRoad(); drawMap('c1440', d && d.m1440, '日线'); drawMap('c240', d && d.m240, '4小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
+  drawRoad(); $('structBox').innerHTML = structRow(d && d.m1440, '1d') + structRow(d && d.m240, '4h'); drawMap('c1440', d && d.m1440, '日线'); drawMap('c240', d && d.m240, '4小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
 }
 function pick(p) {
   if (!PRODS[p] || p === prod) return;
