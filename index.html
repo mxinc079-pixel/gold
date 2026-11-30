@@ -50,6 +50,7 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
   <div class="mbox"><div class="mh"><span id="rsub">…</span></div>
     <div class="road" id="road"></div>
     <div class="rinfo" id="rinfo">…</div></div>
+  <div class="mbox"><div class="mh">1d</div><canvas id="c1440"></canvas></div>
   <div class="mbox"><div class="mh">4h</div><canvas id="c240"></canvas></div>
   <div class="mbox"><div class="mh">1h</div><canvas id="c60"></canvas></div>
   <div class="mbox"><div class="mh">30m</div><canvas id="c30"></canvas></div>
@@ -261,7 +262,7 @@ function paintMap(id) {
 // 没动过的图：大周期至少看到跟小周期一样长的时间（15m → 30m → 1h → 4h）
 function fixSpans() {
   let m = 0;
-  for (const id of ['c15', 'c30', 'c60', 'c240']) {
+  for (const id of ['c15', 'c30', 'c60', 'c240', 'c1440']) {
     const c = CH[id]; if (!c || !c.view) continue;
     if (c.view.auto) c.view.span = Math.max(c.view.base, m);
     m = Math.max(m, c.view.span); paintMap(id);
@@ -337,7 +338,7 @@ function merge(raw, sec) {
 async function get(p, min) {
   const P = PRODS[p], key = p + min, agg = P.okx ? 1 : min === 30 ? 2 : min === 240 ? 4 : 1, base = min / agg;   // Coinbase 没有 30 分钟和 4 小时：用 15 分钟两根、1 小时四根合成   // OKX 自带 30 分钟线
   // 2026-11-30 用户：4 小时要更多数据 → 约 6000 根（2.7 年）；这么长的历史每 6 小时才整段重读一次，平时只补最新的
-  const N = min === 240 ? 6000 : 2100, pages = Math.ceil(N * agg / 300), every = min === 240 ? 6 * 3600000 : 600000;
+  const N = min === 1440 ? 3000 : min === 240 ? 6000 : 2100, pages = Math.ceil(N * agg / 300), every = min >= 240 ? 6 * 3600000 : 600000;   // 2026-11-30 用户：加日线，读到最早（约 3000 根，有多少读多少）
   const c = C[key] || (C[key] = {raw: [], bars: [], t: 0, src: ''});
   try {
     const full = !c.raw.length || c.src === 'Kraken' || Date.now() - c.t > every;
@@ -370,7 +371,7 @@ function sessionStart() {
   if ((+p.hour) % 24 < 15) { const q = new Date(Date.UTC(y, m - 1, d) - 86400000); y = q.getUTCFullYear(); m = q.getUTCMonth() + 1; d = q.getUTCDate(); }
   return Math.floor(laToUtc(y, m, d, 15) / 1000);
 }
-const OKXBAR = {60: '1m', 300: '5m', 900: '15m', 1800: '30m', 3600: '1H', 14400: '4H'};
+const OKXBAR = {60: '1m', 300: '5m', 900: '15m', 1800: '30m', 3600: '1H', 14400: '4H', 86400: '1Dutc'};   // OKX 的 1D 按北京时间切日，用 1Dutc 跟 Coinbase 一样按 UTC 切
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function okxRange(inst, sec, from, to) {   // OKX 一段时间的 K 线，从新往旧翻，每次最多 100 根
   const out = new Map(); let after = '';
@@ -504,8 +505,8 @@ async function load() {
   if (busy) { again = true; return; }
   busy = true; const p = prod;
   try {
-    const [h4, h, a, b] = await Promise.all([get(p, 240), get(p, 60), get(p, 30), get(p, 15), loadRoad(p)]);   // 2026-11-30 用户：加 1 小时图，放最上面   // 2026-11-27 用户：5 分钟图不要了
-    DS[p] = {m240: h4.bars, m60: h.bars, m30: a.bars, m15: b.bars, src: b.src, t: new Date()};
+    const [d1, h4, h, a, b] = await Promise.all([get(p, 1440), get(p, 240), get(p, 60), get(p, 30), get(p, 15), loadRoad(p)]);   // 2026-11-30 用户：加 1 小时图，放最上面   // 2026-11-27 用户：5 分钟图不要了
+    DS[p] = {m1440: d1.bars, m240: h4.bars, m60: h.bars, m30: a.bars, m15: b.bars, src: b.src, t: new Date()};
     if (p === prod) draw();
   } catch (e) {
     if (p === prod) $('st').innerHTML = '<span class="err">× ' + (e.message || e) + '</span>';
@@ -520,7 +521,7 @@ function draw() {
     $('px').innerHTML = d.m15[d.m15.length - 1].close.toFixed(digits) + '<small>' + P.unit + '</small>';
     $('st').textContent = d.src + ' · ' + d.t.toLocaleTimeString('zh-CN', {hour12: false});
   } else { $('px').textContent = '—'; $('st').textContent = '…'; }
-  drawRoad(); drawMap('c240', d && d.m240, '4小时'); drawMap('c60', d && d.m60, '1小时'); drawMap('c30', d && d.m30, '30分钟'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
+  drawRoad(); drawMap('c1440', d && d.m1440, '日线'); drawMap('c240', d && d.m240, '4小时'); drawMap('c60', d && d.m60, '1小时'); drawMap('c30', d && d.m30, '30分钟'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
 }
 function pick(p) {
   if (!PRODS[p] || p === prod) return;
@@ -528,7 +529,7 @@ function pick(p) {
   draw(); load();
 }
 for (const k in PRODS) $('tb-' + k).onclick = () => pick(k);
-['c240', 'c60', 'c30', 'c15'].forEach(hookGestures);
+['c1440', 'c240', 'c60', 'c30', 'c15'].forEach(hookGestures);
 draw();
 $('rf').onclick = load;
 window.addEventListener('resize', draw);
