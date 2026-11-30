@@ -183,11 +183,13 @@ function cvMsg(ctx, W, H, s) { ctx.fillStyle = '#7d8592'; ctx.textAlign = 'cente
 // 2026-11-30 用户：1h 看到的比 30m 少、图不能往前看 →
 // 每张图画整段数据的折线，可以拖：单指左右拖看前面，双指捏合放大缩小，双击回到最新。
 // 默认显示「当前平台起点」和「最近 120 根」里更早的那个，所以大周期一定看得比小周期长。
+// 2026-11-30 用户：平台规则先取消，只看历史行情 → 图上只画折线，默认窗口不再看平台起点（lastPlat 等代码留着，改 true 就恢复）
+const USE_PLAT = false;
 const CH = {};   // 每张图：{bars, r, view: {follow, t1, span}}
 function barSec(b) { return b.length > 1 ? Math.max(1, b[b.length - 1].time - b[b.length - 2].time) : 60; }
 function defView(b, r) {
   const tNow = b[b.length - 1].time, n = Math.max(0, b.length - 120);
-  const t0 = Math.min(b[n].time, r && r.g ? r.g.t0 : Infinity);
+  const t0 = Math.min(b[n].time, USE_PLAT && r && r.g ? r.g.t0 : Infinity);
   const span = Math.max(tNow - t0, barSec(b) * 20);
   return {follow: true, auto: true, base: span, t1: tNow, span};
 }
@@ -196,7 +198,7 @@ function drawMap(id, bars, name) {
   if (!bars || bars.length < 20) { delete CH[id]; return cvMsg(ctx, W, H, '…'); }
   let c = CH[id];
   if (!c || c.bars !== bars) {
-    const r = lastPlat(bars);
+    const r = USE_PLAT ? lastPlat(bars) : {P: zlPoints(bars), g: null};
     if (!c || c.prod !== prod) c = CH[id] = {prod, view: null};
     c.bars = bars; c.r = r;
     if (!c.view) c.view = defView(bars, r);
