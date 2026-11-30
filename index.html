@@ -489,11 +489,11 @@ function drawRoad() {
   const t0 = new Date((RD.bars.length ? RD.bars[0].time : RD.start) * 1000), f = v => v.toFixed(digits);
   $('rsub').textContent = STEP + ' · ' + (t0.getMonth() + 1) + '/' + t0.getDate() + ' ' + String(t0.getHours()).padStart(2, '0') + ':' + String(t0.getMinutes()).padStart(2, '0');
   let now = '';
-  // 2026-11-26 用户：页面不要中文，只要数字和图。段落写成「起点 ↗/↘ 极值」
+  // 2026-11-26 用户：页面不要中文，只要数字和图。段落写成「起点 ↗/↘ 极值」；11-30 用户说表情箭头好看，加 \uFE0F 固定显示成表情
   if (!st) now = '—';
-  else if (st.dir === 0) now = f(st.lo) + ' ↔\uFE0E ' + f(st.hi);
-  else if (st.dir === 1) now = f(st.legStart) + ' <b class="z">↗\uFE0E</b> ' + f(st.ext);
-  else now = f(st.legStart) + ' <b class="x">↘\uFE0E</b> ' + f(st.ext);
+  else if (st.dir === 0) now = f(st.lo) + ' ↔\uFE0F ' + f(st.hi);
+  else if (st.dir === 1) now = f(st.legStart) + ' <b class="z">↗\uFE0F</b> ' + f(st.ext);
+  else now = f(st.legStart) + ' <b class="x">↘\uFE0F</b> ' + f(st.ext);
   const pc = v => Math.round(v * 100) + '%';
   const ing = '<b class="z">' + pc(pz) + '</b> · <b class="x">' + pc(px) + '</b> · ' + f(price);
   const lo = Math.min(pos, 0.5) * 100, hi = Math.max(pos, 0.5) * 100;
