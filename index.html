@@ -233,7 +233,11 @@ function paintMap(id) {
   ctx.save(); ctx.beginPath(); ctx.rect(L, 0, R - L, H); ctx.clip();
   ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 1.6; ctx.beginPath();
   vis.forEach((p, k) => { const x = X(p.t), y = Y(p.v); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.stroke(); ctx.restore();
+  ctx.stroke();
+  // 最后一个转折点到现价这一段还没走成一折，用细虚线连上，免得线停在半路
+  const lp = P[P.length - 1];
+  if (lp.t < tNow && tNow >= tA) { ctx.setLineDash([2, 3]); ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(X(lp.t), Y(lp.v)); ctx.lineTo(X(tNow), Y(price)); ctx.stroke(); ctx.setLineDash([]); }
+  ctx.restore();
   // 高低点：高点红字在上、低点蓝字在下；挤的往外挪一行，还放不下就只画点
   ctx.font = '11px -apple-system, sans-serif'; ctx.textAlign = 'center';
   const mid = (hi + lo) / 2, boxes = [], hit = q => boxes.some(o => q.x0 < o.x1 && q.x1 > o.x0 && q.y0 < o.y1 && q.y1 > o.y0);
@@ -487,9 +491,9 @@ function drawRoad() {
   let now = '';
   // 2026-11-26 用户：页面不要中文，只要数字和图。段落写成「起点 ↗/↘ 极值」
   if (!st) now = '—';
-  else if (st.dir === 0) now = f(st.lo) + ' ↔ ' + f(st.hi);
-  else if (st.dir === 1) now = f(st.legStart) + ' <b class="z">↗</b> ' + f(st.ext);
-  else now = f(st.legStart) + ' <b class="x">↘</b> ' + f(st.ext);
+  else if (st.dir === 0) now = f(st.lo) + ' ↔\uFE0E ' + f(st.hi);
+  else if (st.dir === 1) now = f(st.legStart) + ' <b class="z">↗\uFE0E</b> ' + f(st.ext);
+  else now = f(st.legStart) + ' <b class="x">↘\uFE0E</b> ' + f(st.ext);
   const pc = v => Math.round(v * 100) + '%';
   const ing = '<b class="z">' + pc(pz) + '</b> · <b class="x">' + pc(px) + '</b> · ' + f(price);
   const lo = Math.min(pos, 0.5) * 100, hi = Math.max(pos, 0.5) * 100;
