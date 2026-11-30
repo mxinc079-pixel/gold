@@ -180,47 +180,124 @@ function cvPrep(id) {
   return {ctx, W, H};
 }
 function cvMsg(ctx, W, H, s) { ctx.fillStyle = '#7d8592'; ctx.textAlign = 'center'; ctx.fillText(s, W / 2, H / 2); }
-// 和简易MT5 drawPMapOne（只画大周期自己）一样的画法
+// 2026-11-30 用户：1h 看到的比 30m 少、图不能往前看 →
+// 每张图画整段数据的折线，可以拖：单指左右拖看前面，双指捏合放大缩小，双击回到最新。
+// 默认显示「当前平台起点」和「最近 120 根」里更早的那个，所以大周期一定看得比小周期长。
+const CH = {};   // 每张图：{bars, r, view: {follow, t1, span}}
+function barSec(b) { return b.length > 1 ? Math.max(1, b[b.length - 1].time - b[b.length - 2].time) : 60; }
+function defView(b, r) {
+  const tNow = b[b.length - 1].time, n = Math.max(0, b.length - 120);
+  const t0 = Math.min(b[n].time, r && r.g ? r.g.t0 : Infinity);
+  const span = Math.max(tNow - t0, barSec(b) * 20);
+  return {follow: true, auto: true, base: span, t1: tNow, span};
+}
 function drawMap(id, bars, name) {
   const {ctx, W, H} = cvPrep(id);
-  if (!bars || bars.length < 20) return cvMsg(ctx, W, H, '…');
-  const r5 = lastPlat(bars);
-  if (!r5 || !r5.g) return cvMsg(ctx, W, H, '—');
-  const g5 = r5.g, price = bars[bars.length - 1].close, tNow = bars[bars.length - 1].time;
-  let lo = Math.min(g5.bot, price), hi = Math.max(g5.top, price);
-  for (const p of r5.P) if (bars[p.i].time >= g5.t0) { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); }
-  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
-  const L = 8, R = W - 62, T = 24, B = H - 24;   // 上下多留一点，放高低点的价格
-  const X = t => L + Math.max(0, Math.min(1, (t - g5.t0) / Math.max(1, tNow - g5.t0))) * (R - L);
-  const Y = v => T + (hi - v) / (hi - lo) * (B - T);
-  const f = v => v.toFixed(digits);
-  ctx.textAlign = 'left';
-  if (!HIDE_PLAT_BOX) {   // 2026-11-16 用户：平台框不要（只藏，不删；改成 false 就回来），折线和现价照常
-    ctx.strokeStyle = '#64b5f6'; ctx.lineWidth = 2; ctx.strokeRect(X(g5.t0), Y(g5.top), X(g5.open ? tNow : g5.t1) - X(g5.t0), Y(g5.bot) - Y(g5.top));
-    ctx.fillStyle = '#64b5f6'; ctx.fillText(f(g5.top), R + 4, Y(g5.top)); ctx.fillText(f(g5.bot), R + 4, Y(g5.bot));
+  if (!bars || bars.length < 20) { delete CH[id]; return cvMsg(ctx, W, H, '…'); }
+  let c = CH[id];
+  if (!c || c.bars !== bars) {
+    const r = lastPlat(bars);
+    if (!c || c.prod !== prod) c = CH[id] = {prod, view: null};
+    c.bars = bars; c.r = r;
+    if (!c.view) c.view = defView(bars, r);
   }
-  const p5 = r5.P.filter(p => bars[p.i].time >= g5.t0);
+  paintMap(id);
+}
+function paintMap(id) {
+  const c = CH[id]; if (!c) return;
+  const {ctx, W, H} = cvPrep(id), bars = c.bars, r = c.r;
+  if (!r || !r.P || r.P.length < 2) return cvMsg(ctx, W, H, '—');
+  const tNow = bars[bars.length - 1].time, tFirst = bars[0].time, price = bars[bars.length - 1].close, v = c.view;
+  v.span = Math.max(barSec(bars) * 10, Math.min(v.span, tNow - tFirst));
+  if (v.follow) v.t1 = tNow;
+  v.t1 = Math.max(tFirst + v.span, Math.min(tNow, v.t1));
+  const tA = v.t1 - v.span, tB = v.t1;
+  const P = r.P.map(p => ({t: bars[p.i].time, v: p.v, k: p.t}));
+  // 看得见的点，加上两边各一个点（线要连到边上）
+  let a = P.findIndex(p => p.t >= tA); if (a < 0) a = P.length - 1;
+  let z = P.length - 1; while (z > 0 && P[z - 1].t > tB) z--;
+  const vis = P.slice(Math.max(0, a - 1), z + 1), inside = P.slice(a, z + 1).filter(p => p.t <= tB);
+  // 竖着的范围只看窗口里的价格：用窗口两端插出来的线上价格 + 窗口里的点
+  const at = t => { for (let k = 1; k < vis.length; k++) if (vis[k].t >= t) { const p = vis[k - 1], q = vis[k]; return p.v + (q.v - p.v) * (t - p.t) / Math.max(1, q.t - p.t); } return vis[vis.length - 1].v; };
+  const ys = inside.map(p => p.v).concat([at(tA), at(Math.min(tB, P[P.length - 1].t))]);
+  if (v.follow) ys.push(price);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const L = 8, R = W - 62, T = 24, B = H - 24;
+  const X = t => L + (t - tA) / (tB - tA) * (R - L);
+  const Y = val => T + (hi - val) / (hi - lo) * (B - T);
+  const f = val => val.toFixed(digits);
+  ctx.save(); ctx.beginPath(); ctx.rect(L, 0, R - L, H); ctx.clip();
   ctx.strokeStyle = '#ffd54f'; ctx.lineWidth = 1.6; ctx.beginPath();
-  p5.forEach((p, k) => { const x = X(bars[p.i].time), y = Y(p.v); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-  ctx.stroke();
-  // 2026-11-30 用户：把高低点标出来。折线每个转折点写上价格：高点红色写在上面，低点蓝色写在下面
+  vis.forEach((p, k) => { const x = X(p.t), y = Y(p.v); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.stroke(); ctx.restore();
+  // 高低点：高点红字在上、低点蓝字在下；挤的往外挪一行，还放不下就只画点
   ctx.font = '11px -apple-system, sans-serif'; ctx.textAlign = 'center';
-  // 点挨得太近时文字会叠在一起：先写最高、最低这些最突出的点，挤的往外挪一行，还放不下就只画点不写字
-  const mid = (hi + lo) / 2, boxes = [], hit = r => boxes.some(q => r.x0 < q.x1 && r.x1 > q.x0 && r.y0 < q.y1 && r.y1 > q.y0);
-  [...p5].sort((m, n) => Math.abs(n.v - mid) - Math.abs(m.v - mid)).forEach(p => {
-    const x = X(bars[p.i].time), y = Y(p.v), s = f(p.v), w = ctx.measureText(s).width / 2 + 2;
-    const tx = Math.max(L + w, Math.min(R - w, x)), isH = p.t === 'H';
+  const mid = (hi + lo) / 2, boxes = [], hit = q => boxes.some(o => q.x0 < o.x1 && q.x1 > o.x0 && q.y0 < o.y1 && q.y1 > o.y0);
+  [...inside].sort((m, n) => Math.abs(n.v - mid) - Math.abs(m.v - mid)).forEach(p => {
+    const x = X(p.t), y = Y(p.v), s = f(p.v), w = ctx.measureText(s).width / 2 + 2;
+    const tx = Math.max(L + w, Math.min(R - w, x)), isH = p.k === 'H';
     ctx.fillStyle = isH ? '#ef5350' : '#42a5f5';
     ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 2 * Math.PI); ctx.fill();
     for (const off of [5, 18]) {
-      const ty = isH ? y - off : y + off, r = {x0: tx - w, x1: tx + w, y0: isH ? ty - 13 : ty, y1: isH ? ty : ty + 13};
-      if (r.y0 < 0 || r.y1 > H || hit(r)) continue;
-      boxes.push(r); ctx.textBaseline = isH ? 'bottom' : 'top'; ctx.fillText(s, tx, ty); break;
+      const ty = isH ? y - off : y + off, q = {x0: tx - w, x1: tx + w, y0: isH ? ty - 13 : ty, y1: isH ? ty : ty + 13};
+      if (q.y0 < 0 || q.y1 > H || hit(q)) continue;
+      boxes.push(q); ctx.textBaseline = isH ? 'bottom' : 'top'; ctx.fillText(s, tx, ty); break;
     }
   });
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = '12px "PingFang SC","Microsoft YaHei", sans-serif';
-  ctx.setLineDash([3, 3]); ctx.strokeStyle = '#ef9a9a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, Y(price)); ctx.lineTo(R, Y(price)); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = '#ef9a9a'; ctx.fillText(f(price), R + 4, Y(price));
+  // 现价虚线（现价在窗口的价格范围里才画）
+  if (price >= lo && price <= hi) {
+    ctx.setLineDash([3, 3]); ctx.strokeStyle = '#ef9a9a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L, Y(price)); ctx.lineTo(R, Y(price)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = '#ef9a9a'; ctx.fillText(f(price), R + 4, Y(price));
+  }
+  // 不在最新位置时，右上角画个 » 提示（双击回到最新）；左下角写窗口起点日期
+  ctx.fillStyle = '#5a6270'; const d = new Date(tA * 1000);
+  ctx.fillText((d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'), L + 2, H - 8);
+  if (!v.follow) { ctx.fillStyle = '#ffd54f'; ctx.fillText('»', R + 4, 14); }
+}
+// 没动过的图：大周期至少看到跟小周期一样长的时间（15m → 30m → 1h → 4h）
+function fixSpans() {
+  let m = 0;
+  for (const id of ['c15', 'c30', 'c60', 'c240']) {
+    const c = CH[id]; if (!c || !c.view) continue;
+    if (c.view.auto) c.view.span = Math.max(c.view.base, m);
+    m = Math.max(m, c.view.span); paintMap(id);
+  }
+}
+// 手势：单指拖 = 左右移动；双指 = 放大缩小；双击 = 回到最新
+function hookGestures(id) {
+  const cv = $(id); let g = null, lastTap = 0;
+  const pts = e => [...e.touches].map(t => t.clientX);
+  const width = () => cv.clientWidth - 70;
+  const start = xs => { const c = CH[id]; if (!c) return; g = {xs, t1: c.view.t1, span: c.view.span}; };
+  const move = xs => {
+    const c = CH[id]; if (!c || !g) return; const v = c.view;
+    if (xs.length >= 2 && g.xs.length >= 2) {
+      const d0 = Math.abs(g.xs[0] - g.xs[1]) || 1, d1 = Math.abs(xs[0] - xs[1]) || 1;
+      const rect = cv.getBoundingClientRect(), fx = Math.max(0, Math.min(1, ((g.xs[0] + g.xs[1]) / 2 - rect.left - 8) / width()));
+      const anchor = g.t1 - g.span * (1 - fx);
+      v.span = g.span * d0 / d1; v.t1 = anchor + v.span * (1 - fx);
+    } else if (xs.length === 1) {
+      v.t1 = g.t1 - (xs[0] - g.xs[0]) / width() * g.span;
+    }
+    const tNow = c.bars[c.bars.length - 1].time;
+    v.follow = v.t1 >= tNow - barSec(c.bars) * 0.5; v.auto = false;
+    paintMap(id);
+  };
+  cv.style.touchAction = 'pan-y';
+  cv.addEventListener('touchstart', e => {
+    if (e.touches.length === 1) { const now = Date.now(); if (now - lastTap < 300) { reset(); lastTap = 0; return; } lastTap = now; }
+    start(pts(e));
+  }, {passive: true});
+  cv.addEventListener('touchmove', e => { if (!g) return; const xs = pts(e); if (xs.length !== g.xs.length) return start(xs); if (Math.abs(xs[0] - g.xs[0]) > 3 || xs.length > 1) e.preventDefault(); move(xs); }, {passive: false});
+  cv.addEventListener('touchend', e => { g = e.touches.length ? (start(pts(e)), g) : null; });
+  cv.addEventListener('mousedown', e => { start([e.clientX]); });
+  window.addEventListener('mousemove', e => { if (g && e.buttons) move([e.clientX]); });
+  window.addEventListener('mouseup', () => { g = null; });
+  cv.addEventListener('wheel', e => { const c = CH[id]; if (!c) return; e.preventDefault(); c.view.auto = false; c.view.span *= e.deltaY > 0 ? 1.15 : 1 / 1.15; paintMap(id); }, {passive: false});
+  const reset = () => { const c = CH[id]; if (!c) return; c.view = defView(c.bars, c.r); fixSpans(); };
+  cv.addEventListener('dblclick', reset);
 }
 // ---------- 取数据 ----------
 async function kraken(pair, min) {
@@ -441,14 +518,15 @@ function draw() {
     $('px').innerHTML = d.m15[d.m15.length - 1].close.toFixed(digits) + '<small>' + P.unit + '</small>';
     $('st').textContent = d.src + ' · ' + d.t.toLocaleTimeString('zh-CN', {hour12: false});
   } else { $('px').textContent = '—'; $('st').textContent = '…'; }
-  drawRoad(); drawMap('c240', d && d.m240, '4小时'); drawMap('c60', d && d.m60, '1小时'); drawMap('c30', d && d.m30, '30分钟'); drawMap('c15', d && d.m15, '15分钟');
+  drawRoad(); drawMap('c240', d && d.m240, '4小时'); drawMap('c60', d && d.m60, '1小时'); drawMap('c30', d && d.m30, '30分钟'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
 }
 function pick(p) {
   if (!PRODS[p] || p === prod) return;
-  prod = p; try { localStorage.setItem('prod', p); history.replaceState(null, '', '#' + p); } catch (e) {}
+  prod = p; for (const k in CH) delete CH[k]; try { localStorage.setItem('prod', p); history.replaceState(null, '', '#' + p); } catch (e) {}
   draw(); load();
 }
 for (const k in PRODS) $('tb-' + k).onclick = () => pick(k);
+['c240', 'c60', 'c30', 'c15'].forEach(hookGestures);
 draw();
 $('rf').onclick = load;
 window.addEventListener('resize', draw);
