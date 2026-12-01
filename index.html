@@ -56,7 +56,7 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
     <div class="rinfo" id="rinfo">…</div></div>
   <div class="mbox" id="noteBox"><div id="structBox" class="stb">…</div><div id="noteText"></div></div>
   <div class="mbox"><div class="mh">1d</div><canvas id="c1440"></canvas></div>
-  <div class="mbox"><div class="mh">4h</div><canvas id="c240"></canvas></div>
+  <div class="mbox"><div class="mh">1h</div><canvas id="c60"></canvas></div>
   <div class="mbox"><div class="mh">15m</div><canvas id="c15"></canvas></div>
 </main>
 <script>
@@ -269,7 +269,7 @@ function paintMap(id) {
 // 没动过的图：大周期至少看到跟小周期一样长的时间（15m → 30m → 1h → 4h）
 function fixSpans() {
   let m = 0;
-  for (const id of ['c15', 'c240', 'c1440']) {
+  for (const id of ['c15', 'c60', 'c1440']) {
     const c = CH[id]; if (!c || !c.view) continue;
     if (c.view.auto) c.view.span = Math.max(c.view.base, m);
     m = Math.max(m, c.view.span); paintMap(id);
@@ -517,7 +517,7 @@ function drawRoad() {
     + '<div class="pin" style="left:' + (pos * 100) + '%"></div></div><b class="z">' + f(zAt) + '</b></div></div>';
   $('rinfo').innerHTML = tug + '<b class="z">' + z + '</b> · <b class="x">' + x + '</b> · ' + seq.length + '<br>' + ing + '<br>' + now;
 }
-const DS = {};   // 每个品种：{m1440, m240, m15, src, t}
+const DS = {};   // 每个品种：{m1440, m60, m15, src, t}（2026-11-30 17:15 用户：手机 4h 不行，换成 1h）
 let busy = false, again = false;
 async function load() {
   if (busy) { again = true; return; }
@@ -525,7 +525,7 @@ async function load() {
   // 2026-11-30：各张图数据到了就先画，不用等最慢的 4h（4h 要读约 80 页，排队读要十几秒）
   const D = DS[p] || (DS[p] = {}), put = (k, r) => { D[k] = r.bars; if (k === 'm15') { D.src = r.src; D.t = new Date(); } if (p === prod) draw(); };
   try {
-    await Promise.all([get(p, 15).then(r => put('m15', r)), loadRoad(p).then(() => { if (p === prod) draw(); }), get(p, 1440).then(r => put('m1440', r)), get(p, 240).then(r => put('m240', r))]);
+    await Promise.all([get(p, 15).then(r => put('m15', r)), loadRoad(p).then(() => { if (p === prod) draw(); }), get(p, 1440).then(r => put('m1440', r)), get(p, 60).then(r => put('m60', r))]);
   } catch (e) {
     if (p === prod) $('st').innerHTML = '<span class="err">× ' + (e.message || e) + '</span>';
   } finally { busy = false; if (again || p !== prod) { again = false; load(); } }
@@ -563,7 +563,7 @@ function draw() {
     $('px').innerHTML = d.m15[d.m15.length - 1].close.toFixed(digits) + '<small>' + P.unit + '</small>';
     $('st').textContent = d.src + ' · ' + d.t.toLocaleTimeString('zh-CN', {hour12: false});
   } else { $('px').textContent = '—'; $('st').textContent = '…'; }
-  drawRoad(); $('structBox').innerHTML = structRow(d && d.m1440, '1d') + structRow(d && d.m240, '4h'); drawMap('c1440', d && d.m1440, '日线'); drawMap('c240', d && d.m240, '4小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
+  drawRoad(); $('structBox').innerHTML = structRow(d && d.m1440, '1d') + structRow(d && d.m60, '1h'); drawMap('c1440', d && d.m1440, '日线'); drawMap('c60', d && d.m60, '1小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
 }
 function pick(p) {
   if (!PRODS[p] || p === prod) return;
@@ -571,7 +571,7 @@ function pick(p) {
   draw(); load();
 }
 for (const k in PRODS) $('tb-' + k).onclick = () => pick(k);
-['c1440', 'c240', 'c15'].forEach(hookGestures);
+['c1440', 'c60', 'c15'].forEach(hookGestures);
 draw();
 $('rf').onclick = load;
 window.addEventListener('resize', draw);
