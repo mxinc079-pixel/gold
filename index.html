@@ -192,7 +192,7 @@ const USE_PLAT = false;
 const CH = {};   // 每张图：{bars, r, view: {follow, t1, span}}
 function barSec(b) { return b.length > 1 ? Math.max(1, b[b.length - 1].time - b[b.length - 2].time) : 60; }
 function defView(b, r) {
-  const tNow = b[b.length - 1].time, n = Math.max(0, b.length - 120);
+  const tNow = b[b.length - 1].time, n = Math.max(0, b.length - 300);   // 2026-11-30 用户嫌放大：默认最近 300 根（原来 120）
   const t0 = Math.min(b[n].time, USE_PLAT && r && r.g ? r.g.t0 : Infinity);
   const span = Math.max(tNow - t0, barSec(b) * 20);
   return {follow: true, auto: true, base: span, t1: tNow, span};
