@@ -30,7 +30,7 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
 .tabs button{margin:0;padding:6px 16px;border-radius:16px}
 .stb{padding:10px 14px 4px;font-size:13px;color:#aab1bc;line-height:1.7}
 .stb .k{font-weight:700;margin-right:6px}.stb .up{color:#26a69a}.stb .dn{color:#ef5350}.stb .rg{color:#f5c451}.stb .z{color:#ef5350}.stb .x{color:#42a5f5}
-#noteText{margin:4px 14px 12px;padding-top:8px;border-top:1px solid #222731;font-size:14px;line-height:1.7;color:#cfd3d8;white-space:pre-wrap}
+#noteText{margin:12px 14px;font-size:14px;line-height:1.7;color:#cfd3d8;white-space:pre-wrap}
 #noteText .nt{color:#7d8592;font-size:12px}
 .tug{margin:4px 0 10px}
 .tug .hd{font-size:20px;font-weight:700;margin-bottom:6px}
@@ -54,7 +54,7 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
   <div class="mbox"><div class="mh"><span id="rsub">…</span></div>
     <div class="road" id="road"></div>
     <div class="rinfo" id="rinfo">…</div></div>
-  <div class="mbox" id="noteBox"><div id="structBox" class="stb">…</div><div id="noteText"></div></div>
+  <div class="mbox" id="noteBox"><div id="noteText"></div></div>
   <div class="mbox"><div class="mh">1d</div><canvas id="c1440"></canvas></div>
   <div class="mbox"><div class="mh">1h</div><canvas id="c60"></canvas></div>
   <div class="mbox"><div class="mh">15m</div><canvas id="c15"></canvas></div>
@@ -563,7 +563,8 @@ function draw() {
     $('px').innerHTML = d.m15[d.m15.length - 1].close.toFixed(digits) + '<small>' + P.unit + '</small>';
     $('st').textContent = d.src + ' · ' + d.t.toLocaleTimeString('zh-CN', {hour12: false});
   } else { $('px').textContent = '—'; $('st').textContent = '…'; }
-  drawRoad(); $('structBox').innerHTML = structRow(d && d.m1440, '1d') + structRow(d && d.m60, '1h'); drawMap('c1440', d && d.m1440, '日线'); drawMap('c60', d && d.m60, '1小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
+  drawRoad();   // 2026-11-30 17:17 用户：手机的结构框不要了（structOf/structRow 留着没用）
+  drawMap('c1440', d && d.m1440, '日线'); drawMap('c60', d && d.m60, '1小时'); drawMap('c15', d && d.m15, '15分钟'); fixSpans();
 }
 function pick(p) {
   if (!PRODS[p] || p === prod) return;
