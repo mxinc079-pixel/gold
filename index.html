@@ -54,7 +54,6 @@ button{background:#1b1f27;border:1px solid #2a303b;color:#d8dce2;border-radius:6
   <div class="mbox"><div class="mh"><span id="rsub">…</span></div>
     <div class="road" id="road"></div>
     <div class="rinfo" id="rinfo">…</div></div>
-  <div class="mbox" id="noteBox"><div id="noteText"></div></div>
   <div class="mbox"><div class="mh">1d</div><canvas id="c1440"></canvas></div>
   <div class="mbox"><div class="mh">1h</div><canvas id="c60"></canvas></div>
   <div class="mbox"><div class="mh">15m</div><canvas id="c15"></canvas></div>
@@ -553,7 +552,7 @@ async function noteTick() {
   const esc = t => String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[c]));
   el.innerHTML = NOTE && NOTE.text ? '<span class="nt">' + esc(NOTE.symbol || '') + ' · ' + esc(NOTE.time || '') + '</span>\n' + esc(NOTE.text) : '';
 }
-noteTick(); setInterval(noteTick, 300000);
+// 2026-11-30 17:19 用户：手机上不要任何文字，每日解读也去掉（noteTick 留着不调用）
 function draw() {
   const P = PR(), d = DS[prod];
   digits = P.digits; STEP = P.step;
